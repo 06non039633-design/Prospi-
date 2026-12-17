@@ -81,6 +81,13 @@ nav button.on{background:linear-gradient(#fff6c8,#ffc928);color:#2a1600;text-sha
   background:#151b2b;border:2px solid #e8a914;border-radius:12px;padding:10px 12px;box-shadow:0 6px 18px #000c;max-width:576px;margin:auto}
 #toast.show{display:flex}
 #toast span{flex:1;font-size:14px}
+.bar{height:14px;border-radius:4px;background:linear-gradient(90deg,#ffb300,#fff2a8);min-width:2px}
+.rk{display:flex;align-items:center;gap:8px;margin:6px 0}
+.rk .chip{width:30px;text-align:center;margin:0}
+.rk small{min-width:64px;text-align:right}
+.log{font-size:14px;border-bottom:1px solid var(--line);padding:5px 0}
+.scope{text-align:center;font-size:12px;color:var(--sub);margin-top:6px}
+.big2{font-size:22px;font-weight:900;font-style:italic;color:var(--acc)}
 </style>
 </head>
 <body>
@@ -88,11 +95,12 @@ nav button.on{background:linear-gradient(#fff6c8,#ffc928);color:#2a1600;text-sha
   <div><b id="sItems">0</b><span>不足アイテム</span></div>
   <div><b id="sGames">0</b><span>必要試合</span></div>
   <div><b id="sEnergy">0</b><span>エナジー</span></div>
-</div></header>
+</div><div class="scope" id="sScope"></div></header>
 
 <main>
 <section id="tab-p">
   <div class="seg"><button id="fAct">育成中</button><button id="fDone">完了</button></div>
+  <div class="row">グループ <select id="grp" style="flex:1"></select></div>
   <div class="row">並び順 <select id="sort" style="flex:1">
     <option value="">登録順</option><option value="lv">選手レベルが高い順</option><option value="team">球団順</option><option value="ab">特能が育っている順</option>
   </select></div>
@@ -108,6 +116,16 @@ nav button.on{background:linear-gradient(#fff6c8,#ffc928);color:#2a1600;text-sha
   <div class="card"><table id="own"></table></div>
   <button class="imp main">まとめて読み込み</button>
   <button class="shot" style="width:100%;padding:12px;margin-top:8px">スクショから読み込み</button>
+</section>
+
+<section id="tab-a" hidden>
+  <div class="card"><b>次に回すべき試練</b><div id="aRec"></div>
+    <small>試練ごとに、その種類のアイテムが出る前提。足りない分を集めるのに必要な試合数の順</small></div>
+  <div class="card"><b>完了予定</b>
+    <div class="row">1日に使えるエナジー <input type="number" id="daily" min="1"></div>
+    <div id="aDay"></div></div>
+  <div class="card"><b>育成の記録</b><div id="aLog"></div>
+    <div class="row"><button id="logClr" class="red" style="flex:1">記録を消す</button></div></div>
 </section>
 
 <section id="tab-r" hidden>
@@ -130,12 +148,14 @@ nav button.on{background:linear-gradient(#fff6c8,#ffc928);color:#2a1600;text-sha
 <nav>
   <button data-t="p" class="on">選手</button>
   <button data-t="o">所持アイテム</button>
+  <button data-t="a">分析</button>
   <button data-t="r">不足・設定</button>
 </nav>
 
 <div class="ov" id="ov"><div class="sheet">
   <div class="row"><input id="eName" placeholder="選手名" style="flex:1;min-width:0"><span id="eTeam"></span></div>
   <div class="row">選手Lv <input type="number" id="eLv" min="1"></div>
+  <div class="row">グループ <input id="eGrp" list="grpList" placeholder="例：スタメン" style="flex:1"><datalist id="grpList"></datalist></div>
   <div id="eAb"></div>
   <div class="row">
     <button id="eCancel" style="flex:1">キャンセル</button>
@@ -189,9 +209,10 @@ const teamChip=n=>{
 // 各レベルに上げるのに必要な数: [証,指南,極意書,閃,開,真]
 const C=[[8,0,0,2,0,0],[8,8,0,2,2,0],[12,12,0,3,3,0],[0,16,16,0,4,4],[0,20,20,0,5,5]];
 
-const blank=()=>({per:4,half:false,players:[],own:Object.fromEntries(ALL.map(t=>[t,[0,0,0]]))});
+const blank=()=>({per:4,half:false,daily:10,group:'',log:[],players:[],own:Object.fromEntries(ALL.map(t=>[t,[0,0,0]]))});
 let st=blank();
 try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.players)st=v;}catch(e){}
+for(const [k,v] of Object.entries({daily:10,group:'',log:[]}))if(st[k]===undefined)st[k]=v;
 let view='act', editing=-1, draft=null;
 
 const $=id=>document.getElementById(id);
@@ -223,14 +244,43 @@ function needOf(ps){
   }
   return n;
 }
+const scope=()=>st.players.filter(p=>!p.done&&(!st.group||p.grp===st.group));
+const fmtD=d=>`${d.getMonth()+1}/${d.getDate()}`;
+const addLog=e=>{st.log.push({d:Date.now(),...e});if(st.log.length>300)st.log.splice(0,st.log.length-300);};
+const ownTotal=()=>ALL.reduce((a,t)=>a+st.own[t].reduce((x,y)=>x+y,0),0);
+function renderAna(n){
+  // 種類ごとの不足を試合数に
+  const g=ALL.map(t=>[t,n[t].reduce((a,v,i)=>a+Math.ceil(Math.max(0,v-st.own[t][i])/st.per),0)]);
+  const main=g.filter(([t])=>t!=='印').sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...g.map(x=>x[1]));
+  const top=main[0];
+  $('aRec').replaceChildren(
+    el('div',{className:'big2',textContent:top[1]?`${top[0]}の試練`:'足りないアイテムなし'}),
+    ...[...main,g[4]].map(([t,v])=>el('div',{className:'rk'},chip(t),el('div',{style:'flex:1'},el('div',{className:'bar',style:`width:${v/mx*100}%`})),el('small',{textContent:v+'試合'}))));
+  // 完了予定
+  const games=g.reduce((a,x)=>a+x[1],0),day=Math.max(1,st.daily);
+  const at=e=>{const d=new Date();d.setDate(d.getDate()+Math.ceil(e/day));return d;};
+  const e1=games,e2=Math.ceil(games*.5);
+  $('aDay').replaceChildren(...(games?[
+    el('div',{},'通常：',el('span',{className:'big2',textContent:fmtD(at(e1))}),` ごろ（${Math.ceil(e1/day)}日・エナジー${e1}）`),
+    el('div',{},'スタミナ半分期間：',el('span',{className:'big2',textContent:fmtD(at(e2))}),` ごろ（${Math.ceil(e2/day)}日・エナジー${e2}）`)]
+    :[el('div',{className:'big2',textContent:'目標達成！'})]));
+  // 記録
+  const now=Date.now(),ups=st.log.filter(x=>x.k==='up');
+  const cnt=days=>ups.filter(x=>now-x.d<days*864e5).length;
+  const owns=st.log.filter(x=>x.k==='own');
+  $('aLog').replaceChildren(
+    el('div',{className:'row'},el('div',{style:'flex:1;text-align:center'},el('div',{className:'big2',textContent:cnt(7)}),el('small',{textContent:'7日間のLvアップ'})),
+      el('div',{style:'flex:1;text-align:center'},el('div',{className:'big2',textContent:cnt(30)}),el('small',{textContent:'30日間のLvアップ'}))),
+    ...st.log.slice(-30).reverse().map(x=>{
+      const d=new Date(x.d),t=`${fmtD(d)} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}　`;
+      if(x.k==='up')return el('div',{className:'log'},t,`${x.name} `,chip(x.t),` Lv${x.from}→${x.to}`);
+      const prev=owns[owns.indexOf(x)-1],df=prev?x.total-prev.total:null;
+      return el('div',{className:'log'},t,`所持アイテム更新：合計${x.total}`+(df===null?'':`（${df>=0?'+':''}${df}）`));
+    }),
+    st.log.length?'':el('div',{className:'empty',textContent:'＋1や所持アイテムの読み込みで記録される'}));
+}
 function calc(){
-  const n=Object.fromEntries(ALL.map(t=>[t,[0,0,0]]));
-  for(const p of st.players){
-    if(p.done)continue;
-    for(const a of p.ab)for(let l=a.lv;l<a.goal;l++)for(let i=0;i<3;i++){
-      n[a.t][i]+=C[l][i]; n['印'][i]+=C[l][i+3];
-    }
-  }
+  const n=needOf(scope());
   let items=0,games=0;
   const rows=ALL.map(t=>el('tr',{},el('th',{},chip(t)),...n[t].map((v,i)=>{
     const s=Math.max(0,v-st.own[t][i]);
@@ -241,6 +291,8 @@ function calc(){
   $('sItems').textContent=items.toLocaleString();
   $('sGames').textContent=games.toLocaleString();
   $('sEnergy').textContent=Math.ceil(games*(st.half?0.5:1)).toLocaleString();
+  $('sScope').textContent=st.group?`対象：#${st.group}`:'';
+  renderAna(n);
   save();
 }
 
@@ -271,6 +323,7 @@ async function levelUp(p,j){
   undo=JSON.stringify(st);
   for(const [k,v] of Object.entries(cost))v.forEach((x,i)=>st.own[k][i]=Math.max(0,st.own[k][i]-x));
   a.lv++;a.goal=Math.max(a.goal,a.lv);
+  addLog({k:'up',name:p.name,t:a.t,from:a.lv-1,to:a.lv});
   renderOwn();renderList();calc();
   const used=Object.entries(cost).flatMap(([k,v])=>v.map((x,i)=>x?`${itemName(k,i)}${x}`:'').filter(Boolean)).join('、');
   $('tMsg').textContent=`${p.name} ${a.t} Lv${a.lv-1}→${a.lv}（使用：${used}）`;
@@ -285,11 +338,16 @@ function renderList(){
   const team=p=>{const k=TEAMS.findIndex(t=>t[0]===p.team);return k<0?99:k;};
   const cmp={lv:(a,b)=>lv(b)-lv(a),team:(a,b)=>team(a)-team(b)||lv(b)-lv(a),ab:(a,b)=>sum(b)-sum(a)||lv(b)-lv(a)}[st.sort];
   $('sort').value=st.sort||'';
-  const shown=st.players.map((p,i)=>[p,i]).filter(([p])=>!!p.done===done);
+  const groups=[...new Set(st.players.map(p=>p.grp).filter(Boolean))].sort();
+  if(st.group&&!groups.includes(st.group))st.group='';
+  $('grp').replaceChildren(el('option',{value:'',textContent:'全員'}),...groups.map(g=>el('option',{value:g,textContent:g})));
+  $('grp').value=st.group;
+  const shown=st.players.map((p,i)=>[p,i]).filter(([p])=>!!p.done===done&&(!st.group||p.grp===st.group));
   if(cmp)shown.sort(([a],[b])=>cmp(a,b));
   $('list').replaceChildren(...(shown.length?shown.map(([p,i])=>el('div',{className:'card'},
     el('div',{className:'name'},p.name||'（名前なし）',
-      p.lv?el('span',{className:'lv',textContent:'Lv.'+p.lv}):'',teamChip(p.team)),
+      p.lv?el('span',{className:'lv',textContent:'Lv.'+p.lv}):'',teamChip(p.team),
+      p.grp?el('span',{className:'chip',textContent:'#'+p.grp,style:'background:#3a4258;font-size:12px;margin-left:6px'}):''),
     el('div',{},...p.ab.map((a,j)=>{
       const ok=!done&&a.lv<a.goal&&canUp(a);
       return el('div',{className:'ab'+(ok?' ready':'')},chip(a.t),
@@ -313,6 +371,9 @@ function openEdit(i){
   draft=JSON.parse(JSON.stringify(p));
   $('eName').value=draft.name;
   $('eLv').value=draft.lv||'';
+  if(i<0&&st.group)draft.grp=st.group;
+  $('eGrp').value=draft.grp||'';
+  $('grpList').replaceChildren(...[...new Set(st.players.map(p=>p.grp).filter(Boolean))].map(g=>el('option',{value:g})));
   $('eTeam').replaceChildren(teamSel(draft.team,v=>draft.team=v));
   $('eAb').replaceChildren(...draft.ab.map((a,j)=>el('div',{className:'row'},
     el('span',{textContent:['①超','②','③'][j],style:'width:36px'}),
@@ -322,11 +383,13 @@ function openEdit(i){
 $('eSave').onclick=()=>{
   draft.name=$('eName').value.trim();
   draft.lv=Math.floor(+$('eLv').value)||0;
+  draft.grp=$('eGrp').value.trim();
   if(editing<0)st.players.push(draft);else st.players[editing]=draft;
   $('ov').classList.remove('show'); renderList(); calc();
 };
 $('eCancel').onclick=()=>$('ov').classList.remove('show');
 $('add').onclick=()=>openEdit(-1);
+$('grp').onchange=e=>{st.group=e.target.value;renderList();calc();};
 $('sort').onchange=e=>{st.sort=e.target.value;save();renderList();};
 $('fAct').onclick=()=>{view='act';renderList();};
 $('fDone').onclick=()=>{view='done';renderList();};
@@ -350,7 +413,7 @@ function importText(text,over){
     if(!name||ms.length!==3||ms.some(m=>!m)){bad.push(raw.trim());continue;}
     const p={name,done:false,ab:ms.map(m=>({t:m[1],lv:+m[2],goal:Math.max(+m[2],+m[3])}))};
     const i=over?st.players.findIndex(x=>x.name===name):-1;
-    if(i>=0){p.done=st.players[i].done;p.team=st.players[i].team;p.lv=st.players[i].lv;st.players[i]=p;upd++;}
+    if(i>=0){p.done=st.players[i].done;p.team=st.players[i].team;p.lv=st.players[i].lv;p.grp=st.players[i].grp;st.players[i]=p;upd++;}
     else{st.players.push(p);add++;}
   }
   return {add,upd,own,bad};
@@ -360,6 +423,7 @@ document.querySelectorAll('.imp').forEach(b=>b.onclick=()=>{
 $('iCancel').onclick=()=>$('ov2').classList.remove('show');
 $('iGo').onclick=()=>{
   const r=importText($('iText').value,$('iOver').checked);
+  if(r.own)addLog({k:'own',total:ownTotal()});
   let msg=`選手：追加 ${r.add}人 / 上書き ${r.upd}人\n所持アイテム：${r.own}種類を更新`;
   if(r.bad.length)msg+=`\n\n読めなかった行：\n`+r.bad.join('\n');
   ask(msg);
@@ -368,7 +432,7 @@ $('iGo').onclick=()=>{
 
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button').forEach(x=>x.className=x===b?'on':'');
-  ['p','o','r'].forEach(t=>$('tab-'+t).hidden=t!==b.dataset.t);
+  ['p','o','r','a'].forEach(t=>$('tab-'+t).hidden=t!==b.dataset.t);
 });
 
 function renderOwn(){
@@ -379,6 +443,9 @@ function renderOwn(){
 $('per').value=st.per; $('half').checked=st.half;
 $('per').oninput=e=>{st.per=Math.max(1,Math.floor(+e.target.value)||1);calc();};
 $('half').onchange=e=>{st.half=e.target.checked;calc();};
+$('daily').value=st.daily;
+$('daily').oninput=e=>{st.daily=Math.max(1,Math.floor(+e.target.value)||1);calc();};
+$('logClr').onclick=async()=>{if(await ask('育成の記録を全部消す？',true)){st.log=[];calc();}};
 $('reset').onclick=async()=>{if(await ask('選手も所持数も全部消す？',true)){st=blank();renderOwn();renderList();calc();}};
 
 // ===== スクショ読み取り =====
@@ -635,7 +702,7 @@ $('sGo').onclick=async()=>{
     if(q){q.ab=ab;upd++;}
     else{
       let name=n,i=2;while(st.players.some(x=>x.name===name))name=n+i++;
-      q={name,done:false,ab};st.players.push(q);add++;
+      q={name,done:false,ab};if(st.group)q.grp=st.group;st.players.push(q);add++;
     }
     taken.add(q);
     if(lv)q.lv=lv;
@@ -643,7 +710,7 @@ $('sGo').onclick=async()=>{
   }
   try{localStorage.setItem(NKEY,JSON.stringify(names));}catch(e){}
   const r={add,upd};
-  if(items)for(const t of ALL)st.own[t]=items[t].map(i=>Math.max(0,Math.floor(+i.value)||0));
+  if(items){for(const t of ALL)st.own[t]=items[t].map(i=>Math.max(0,Math.floor(+i.value)||0));addLog({k:'own',total:ownTotal()});}
   $('ov3').classList.remove('show');renderOwn();renderList();calc();
   ask([use.length?`選手：追加 ${r.add}人 / 上書き ${r.upd}人`:'',items?'所持アイテムを更新した':''].filter(Boolean).join('\n')||'登録するものがなかった');
 };
@@ -673,7 +740,7 @@ $('bIn').onclick=async()=>{
   if(!await ask(`${d.date||''}のバックアップ（選手${d.st.players.length}人）で、今のデータを置き換える？`,true,'復元'))return;
   st=Object.assign(blank(),d.st);names=d.names||[];
   try{localStorage.setItem(NKEY,JSON.stringify(names));}catch(e){}
-  $('per').value=st.per;$('half').checked=st.half;
+  $('per').value=st.per;$('half').checked=st.half;$('daily').value=st.daily;
   renderOwn();renderList();calc();ask('復元した');
 };
 // 所持数を変えたら選手画面の光り方も更新
