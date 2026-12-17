@@ -38,10 +38,43 @@ small{color:var(--sub)}
 .ov.show{display:flex}
 .sheet{background:var(--card);width:100%;max-width:600px;margin:auto auto 0;border-radius:16px 16px 0 0;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
 .empty{text-align:center;color:var(--sub);padding:30px}
+
+/* ===== 野球ゲーム風の見た目 ===== */
+body{padding-bottom:calc(100px + env(safe-area-inset-bottom))!important}
+:root{--bg:#070b16;--card:#151b2b;--line:#3a4258;--acc:#ffc928;--sub:#b4bdd1}
+body{background:repeating-linear-gradient(45deg,#ffffff05 0 2px,transparent 2px 6px),radial-gradient(120% 60% at 50% 0,#1c2f63,#070b16 70%) fixed #070b16}
+header{background:linear-gradient(#2b2f3a,#07080c);border-bottom:3px solid #e8a914;box-shadow:0 4px 14px #000a}
+.title{text-align:center;font-size:20px;font-weight:900;font-style:italic;letter-spacing:.15em;margin-bottom:8px;color:#fff3c4;text-shadow:0 2px 0 #7a4a00,0 0 12px #ffb80088}
+.big div{background:linear-gradient(#000,#14161d);border:2px solid #c9951a;box-shadow:inset 0 0 0 1px #000,inset 0 8px 10px #ffffff0d}
+.big b{font-style:italic;font-weight:900;font-size:22px}
+.card{background:linear-gradient(#242b3d,#10141f);border:2px solid #8d96ad;box-shadow:inset 0 0 0 2px #05070d,0 4px 10px #0008}
+.name{font-weight:900;font-style:italic;text-shadow:0 2px 0 #000;border-bottom:2px solid #e8a914;padding-bottom:4px;flex-basis:100%}
+.name .lv{color:var(--acc);font-size:17px;margin-left:8px}
+.chip{border-radius:7px;border:1px solid #fff6;box-shadow:inset 0 9px 0 #ffffff26,0 2px 0 #000;text-shadow:0 1px 2px #000a}
+.ab{display:flex;align-items:center;gap:8px;background:#05070d;border-radius:8px;padding:4px 8px;margin:5px 0}
+.ab .chip{margin:0;width:30px;text-align:center;padding:3px 0}
+.pips{display:flex;gap:4px;flex:1}
+.pips i{flex:1;height:12px;transform:skewX(-20deg);background:#2a3044;border-radius:2px}
+.pips i.goal{background:#6b5a22}
+.pips i.on{background:linear-gradient(#fff2a8,#ffb300);box-shadow:0 0 6px #ffb30099}
+.ab b{font-style:italic;font-size:14px;min-width:66px;text-align:right}
+button{font-weight:bold;background:linear-gradient(#4a5268,#252a38);border:1px solid #8d96ad;box-shadow:inset 0 1px 0 #fff4,0 3px 0 #000;text-shadow:0 1px 2px #0008}
+button:active{transform:translateY(2px);box-shadow:inset 0 1px 0 #fff4,0 1px 0 #000}
+button.main,button.shot{background:linear-gradient(#ffe27a,#f0a800 50%,#c97c00);border:2px solid #ffefb0;color:#2a1600;text-shadow:0 1px 0 #fff8;font-weight:900}
+button.imp.main{background:linear-gradient(#4a5268,#252a38);color:#fff;border-color:#8d96ad;text-shadow:none}
+button.red{background:linear-gradient(#c0392b,#6e1410)}
+.seg{background:#05070d;border:1px solid var(--line)}
+.seg button{box-shadow:none;border-color:transparent;background:none}
+.seg button.on{background:linear-gradient(#ffe27a,#e09a00);color:#2a1600;text-shadow:none}
+nav{background:#07080c;border-top:3px solid #e8a914;gap:4px;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+nav button{background:linear-gradient(#f2b21a,#a86400);border:1px solid #ffe08a;border-radius:8px;color:#fff;padding:12px 0;font-size:14px}
+nav button.on{background:linear-gradient(#fff6c8,#ffc928);color:#2a1600;text-shadow:none;box-shadow:0 0 12px #ffc928aa}
+.sheet{background:linear-gradient(#222a3f,#0e1220);border-top:3px solid #e8a914}
+#ov4 .card{border-color:#e8a914}
 </style>
 </head>
 <body>
-<header><div class="big">
+<header><div class="title">特能育成ノート</div><div class="big">
   <div><b id="sItems">0</b><span>不足アイテム</span></div>
   <div><b id="sGames">0</b><span>必要試合</span></div>
   <div><b id="sEnergy">0</b><span>エナジー</span></div>
@@ -194,8 +227,10 @@ function renderList(){
   if(cmp)shown.sort(([a],[b])=>cmp(a,b));
   $('list').replaceChildren(...(shown.length?shown.map(([p,i])=>el('div',{className:'card'},
     el('div',{className:'name'},p.name||'（名前なし）',
-      p.lv?el('span',{textContent:'Lv.'+p.lv,style:'color:var(--acc);font-size:15px;margin-left:8px'}):'',teamChip(p.team)),
-    el('div',{},...p.ab.map(a=>el('span',{className:'chip '+a.t,textContent:`${a.t} Lv${a.lv}→${a.goal}`}))),
+      p.lv?el('span',{className:'lv',textContent:'Lv.'+p.lv}):'',teamChip(p.team)),
+    el('div',{},...p.ab.map(a=>el('div',{className:'ab'},chip(a.t),
+      el('div',{className:'pips'},...[1,2,3,4,5].map(n=>el('i',{className:n<=a.lv?'on':n<=a.goal?'goal':''}))),
+      el('b',{textContent:`Lv${a.lv}→${a.goal}`})))),
     el('div',{className:'row'},
       el('button',{textContent:'編集',onclick:()=>openEdit(i)}),
       el('button',{textContent:done?'育成中に戻す':'育成完了',onclick:()=>{p.done=!done;renderList();calc();}}),
