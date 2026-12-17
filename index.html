@@ -118,7 +118,7 @@ small{color:var(--sub)}
 <div class="ov" id="ov4" style="z-index:20;align-items:center;justify-content:center">
   <div class="card" style="width:85%;max-width:420px;max-height:80vh;overflow:auto;margin:0">
     <div id="dMsg" style="white-space:pre-wrap;margin-bottom:12px"></div>
-    <div class="row"><button id="dNo" style="flex:1">戻る</button><button class="main" id="dYes" style="flex:1;width:auto">OK</button></div>
+    <div class="row"><button id="dNo" style="flex:1">戻る</button><button id="dAlt" style="flex:1" hidden></button><button class="main" id="dYes" style="flex:1;width:auto">OK</button></div>
   </div>
 </div>
 <input type="file" id="sFile" accept="image/*" multiple hidden>
@@ -152,7 +152,9 @@ const sel=(list,v,f)=>{
   const s=el('select',{onchange:e=>f(e.target.value)},...list.map(x=>el('option',{value:x,textContent:x})));
   s.value=v;return s;};
 // Render内ではalert/confirmが出ないことがあるので画面内に表示
-const ask=(msg,yesNo)=>new Promise(ok=>{
+const ask=(msg,yesNo,yes='OK',alt='')=>new Promise(ok=>{
+  $('dYes').textContent=yes;$('dAlt').textContent=alt;$('dAlt').hidden=!alt;
+  $('dAlt').onclick=()=>{$('ov4').classList.remove('show');ok('alt');};
   $('dMsg').textContent=msg;$('dNo').hidden=!yesNo;$('ov4').classList.add('show');
   const end=v=>{$('ov4').classList.remove('show');ok(v);};
   $('dYes').onclick=()=>end(true);$('dNo').onclick=()=>end(false);
@@ -327,6 +329,12 @@ function sig(src,x,y,w,h,orange){
   return v.join('');
 }
 const diff=(a,b)=>{let n=0,u=0;for(let i=0;i<a.length;i++){if(a[i]!==b[i])n++;if(a[i]==='1'||b[i]==='1')u++;}return n/(u||1);};
+function face(src,top){
+  const c=el('canvas',{width:20,height:8}),g=c.getContext('2d');
+  g.drawImage(src,100,top,195,60,0,0,20,8);
+  return g.getImageData(0,0,20,8).data;
+}
+const faceDiff=(a,b)=>{let n=0;for(let i=0;i<a.length;i+=4)for(let j=0;j<3;j++)n+=Math.abs(a[i+j]-b[i+j]);return n/(a.length*.75);};
 function nameImg(src,y){
   const c=el('canvas',{width:609,height:138}),g=c.getContext('2d');
   g.drawImage(src,99,y,203,46,0,0,609,138);return c;
@@ -420,8 +428,15 @@ async function readShots(files){
       const ab=r.map(a=>({t:a.t,...readLv(px,a.y)})),top=r[0].y;
       const card={ab,lv:top+220>H*.76?null:readCardLv(px,top),ns:sig(c,99,top+133,203,46),ls:sig(c,120,top+182,150,42,true),hidden:top+179>H*.76,img:nameImg(c,top+133)};
       // 重複スクロール分は飛ばす
+      card.face=face(c,top);
       const key=x=>x.ab.map(a=>a.t+a.lv).join();
-      if(!found.some(o=>key(o)===key(card)&&diff(o.ns,card.ns)<.15&&diff(o.ls,card.ls)<.08))found.push(card);
+      // 顔写真の上部はボタンに隠れないので、同じカードかの判定に使う
+      const k=found.findIndex(o=>key(o)===key(card)&&faceDiff(o.face,card.face)<14&&(!o.lv||!card.lv||o.lv===card.lv));
+      if(k<0)found.push(card);
+      else{
+        const o=found[k],better=(o.hidden&&!card.hidden)||(!o.lv&&card.lv)?card:o,other=better===o?card:o;
+        better.lv=better.lv||other.lv;found[k]=better;
+      }
     }
   }
   let failed=false;
@@ -485,22 +500,46 @@ $('sGo').onclick=async()=>{
     bad.forEach(p=>p.input.style.borderColor='#f59e0b');
     if(!await ask('名前がおかしい選手がいます。いいですか？\n\n'+bad.map(p=>clean(p.input.value)).join('\n'),true))return;
   }
-  const goal=+$('sGoal').value,used={},lines=[];
+  const noLv=use.filter(p=>!(+p.lvIn.value>0));
+  noLv.forEach(p=>p.lvIn.style.borderColor='#f59e0b');
+  if(noLv.length&&!await ask('選手Lvが空の選手がいます。このまま登録しますか？\n\n'+noLv.map(p=>clean(p.input.value)).join('\n'),true))return;
+  // 同じ名前（「石上」と「石上2」も同じ扱い）を調べる
+  // 「石上」に対して「石上」「石上2」を同じ名前とみなす
+  const same=(x,n)=>x.startsWith(n)&&/^\d*$/.test(x.slice(n.length)),kinds=ab=>ab.map(a=>a.t).join();
+  const count={};use.forEach(p=>{const n=clean(p.input.value);count[n]=(count[n]||0)+1;});
+  const twice=Object.keys(count).filter(n=>count[n]>1);
+  const exists=Object.keys(count).filter(n=>st.players.some(x=>same(x.name,n)));
+  let overwrite=true;
+  if(twice.length||exists.length){
+    const msg='名前が被っている選手がいます。\n'
+      +(twice.length?'\n【今回の中で同じ名前】\n'+twice.map(n=>`${n}（${count[n]}人）→2人目以降は番号を付ける`).join('\n')+'\n':'')
+      +(exists.length?'\n【登録済み】\n'+exists.join('\n')+'\n':'');
+    const res=await ask(msg,true,exists.length?'上書き':'登録する',exists.length?'別人で追加':'');
+    if(!res)return;
+    overwrite=res!=='alt';
+  }
+  const goal=+$('sGoal').value,taken=new Set();
+  let add=0,upd=0;
   for(const p of use){
-    const n=clean(p.input.value);
+    const n=clean(p.input.value),ab=p.ab.map(a=>({t:a.t,lv:a.lv,goal:Math.max(a.lv,goal)})),lv=Math.floor(+p.lvIn.value)||0;
     if(!p.hidden){names=names.filter(x=>diff(x.s,p.ns)>=.15);names.push({s:p.ns,n});}
-    used[n]=(used[n]||0)+1;
-    lines.push([n+(used[n]>1?used[n]:''),...p.ab.map(a=>`${a.t}${a.lv}-${Math.max(a.lv,goal)}`)].join(','));
+    // 上書き先：同じ名前で特能の種類が同じ選手。複数いれば選手Lvが近い方
+    let q=null;
+    if(overwrite){
+      q=st.players.filter(x=>!taken.has(x)&&same(x.name,n)&&kinds(x.ab)===kinds(ab))
+        .sort((x,y)=>Math.abs((x.lv||0)-lv)-Math.abs((y.lv||0)-lv))[0]||null;
+    }
+    if(q){q.ab=ab;upd++;}
+    else{
+      let name=n,i=2;while(st.players.some(x=>x.name===name))name=n+i++;
+      q={name,done:false,ab};st.players.push(q);add++;
+    }
+    taken.add(q);
+    if(lv)q.lv=lv;
+    if(p.team.value)q.team=p.team.value;
   }
   try{localStorage.setItem(NKEY,JSON.stringify(names));}catch(e){}
-  const r=importText(lines.join('\n'),true);
-  const seen={};
-  for(const p of use){
-    const n=clean(p.input.value);seen[n]=(seen[n]||0)+1;
-    const q=st.players.find(x=>x.name===n+(seen[n]>1?seen[n]:''));
-    if(q&&p.team.value)q.team=p.team.value;
-    if(q&&+p.lvIn.value)q.lv=Math.floor(+p.lvIn.value);
-  }
+  const r={add,upd};
   if(items)for(const t of ALL)st.own[t]=items[t].map(i=>Math.max(0,Math.floor(+i.value)||0));
   $('ov3').classList.remove('show');renderOwn();renderList();calc();
   ask([use.length?`選手：追加 ${r.add}人 / 上書き ${r.upd}人`:'',items?'所持アイテムを更新した':''].filter(Boolean).join('\n')||'登録するものがなかった');
