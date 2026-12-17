@@ -115,7 +115,7 @@ nav button.on{background:linear-gradient(#fff6c8,#ffc928);color:#2a1600;text-sha
 <section id="tab-o" hidden>
   <div class="card"><table id="own"></table></div>
   <button class="imp main">まとめて読み込み</button>
-  <button class="shot" style="width:100%;padding:12px;margin-top:8px">スクショから読み込み</button>
+  <button class="ishot shot" style="width:100%;padding:12px;margin-top:8px">所持数をスクショから読み込み</button>
 </section>
 
 <section id="tab-a" hidden>
@@ -578,10 +578,69 @@ function readItems(px,H){
   }
   return null;
 }
-let items=null;
+// ===== 所持アイテム画面専用の読み取り =====
+// 数字がくっついていても、区切り位置を総当たりして一番それらしい読み方を選ぶ
+function itemNum(px,cx,cy){
+  const x0=cx-70,y0=cy-28,W=140,h=56;
+  const on=(x,y)=>{const i=((y0+y)*1170+x0+x)*4;return Math.min(px[i],px[i+1],px[i+2])>220?1:0;};
+  const colN=[];for(let x=0;x<W;x++){let n=0;for(let y=0;y<h;y++)n+=on(x,y);colN.push(n);}
+  const one=(x1,x2)=>{ // x1..x2 を1文字として判定
+    let t=h,b=0;for(let y=0;y<h;y++)for(let i=x1;i<x2;i++)if(on(i,y)){t=Math.min(t,y);b=Math.max(b,y+1);}
+    const w=x2-x1,hh=b-t;if(hh<24||w<4)return null;
+    const v=[];
+    for(let gy=0;gy<12;gy++)for(let gx=0;gx<8;gx++){
+      const ax=x1+Math.floor(gx*w/8),bx=Math.max(x1+Math.floor((gx+1)*w/8),ax+1);
+      const ay=t+Math.floor(gy*hh/12),by=Math.max(t+Math.floor((gy+1)*hh/12),ay+1);
+      let n=0;for(let j=ay;j<by;j++)for(let i=ax;i<bx;i++)n+=on(i,j);
+      v.push(n*9/((bx-ax)*(by-ay)));
+    }
+    let best=1e9,d=-1;
+    DT.forEach(([s,r],k)=>{const sc=v.reduce((a,c,i)=>a+Math.abs(c-s[i]),0)+Math.abs(r-w/hh)*300;if(sc<best){best=sc;d=k;}});
+    return {d:String(d),sc:best};
+  };
+  const parse=(x1,x2,depth)=>{ // 平均スコアが最小になる分け方
+    let best=one(x1,x2);if(best)best={t:best.d,sc:best.sc,n:1};
+    if(depth>0)for(let m=x1+5;m<=x2-5;m++){
+      const a=parse(x1,m,0),b=a&&parse(m,x2,depth-1);
+      if(a&&b){const sc=(a.sc*a.n+b.sc*b.n)/(a.n+b.n);if(!best||sc<best.sc-15)best={t:a.t+b.t,sc,n:a.n+b.n};}
+    }
+    return best;
+  };
+  let text='',worst=0;
+  for(let x=0;x<W;x++){
+    if(!colN[x])continue;
+    let e=x;while(e<W&&colN[e])e++;
+    if(e-x>=4){
+      const r=parse(x,e,2);
+      if(r&&r.sc<=230){text+=r.t;worst=Math.max(worst,r.sc);}
+      else if(r||e-x>12)return null;
+    }
+    x=e;
+  }
+  return text&&text.length<5?+text:null;
+}
+const ITEM_X=[162,374,586,798,1010],ITEM_DY=[-486,-226,33];
+// 1枚の画像から15マスを読む。読めなかったマスは null
+function readItemGrid(px,H){
+  const mid=Math.round(H/2);let best=null,bn=0;
+  for(let off=-90;off<=90;off+=3){
+    if(mid+ITEM_DY[0]+off-30<0||mid+ITEM_DY[2]+off+30>H)continue;
+    // まず1列目だけで候補を絞る
+    const first=ITEM_DY.map(dy=>itemNum(px,ITEM_X[0],mid+dy+off));
+    if(first.filter(v=>v!==null).length<2)continue;
+    const grid=ITEM_DY.map((dy,r)=>ITEM_X.map((cx,c)=>c?itemNum(px,cx,mid+dy+off):first[r]));
+    const n=grid.flat().filter(v=>v!==null).length;
+    if(n>bn){bn=n;best=grid;}
+    if(n===15)break;
+  }
+  return bn>=10?best:null;
+}
+function readItems(px,H){const g=readItemGrid(px,H);return g&&g.flat().every(v=>v!==null)?g:null;}
+let items=null,itemMode=false;
 let found=[];
-async function readShots(files){
-  found=[];items=null;
+async function readShots(files,mode){
+  itemMode=mode==='items';
+  found=[];items=null;let itemBest=-1;
   const msg=t=>{$('sMsg').textContent=t;};
   $('sList').replaceChildren();$('ov3').classList.add('show');$('sGo').disabled=true;
   for(let f=0;f<files.length;f++){
@@ -590,6 +649,11 @@ async function readShots(files){
     const c=el('canvas',{width:1170,height:H}),g=c.getContext('2d',{willReadFrequently:true});
     g.drawImage(img,0,0,1170,H);
     const px=g.getImageData(0,0,1170,H).data;
+    if(itemMode){
+      const grid=readItemGrid(px,H);
+      if(grid){const n=grid.flat().filter(v=>v!==null).length;if(n>itemBest){itemBest=n;items=grid;}}
+      continue;
+    }
     const grid=readItems(px,H);
     if(grid){items=grid;continue;}
     const rows=findRows(px,H);
@@ -637,7 +701,7 @@ async function readShots(files){
     const inputs={};
     const rows=ALL.map(t=>{
       const c=t==='印'?0:T.indexOf(t)+1;
-      inputs[t]=items.map(r=>el('input',{type:'number',min:0,value:r[c],style:'width:70px'}));
+      inputs[t]=items.map(r=>el('input',{type:'number',min:0,value:r[c]??'',placeholder:'？',style:'width:70px'+(r[c]===null?';border-color:#ef4444':'')}));
       return el('tr',{},el('th',{},chip(t)),...inputs[t].map(i=>el('td',{},i)));
     });
     items=inputs;
@@ -645,20 +709,29 @@ async function readShots(files){
   }
   $('sGoalRow').hidden=$('sTeamRow').hidden=!found.length;
   $('sTeam').replaceChildren(teamSel('',v=>found.forEach(p=>{p.team.value=v||p.known;})));
-  if(items&&!found.length)msg('所持アイテムを読み取った。数を確認して登録');
+  if(itemMode){
+    const miss=items?ALL.reduce((a,t)=>a+items[t].filter(i=>i.value==='').length,0):0;
+    msg(!items?'所持アイテムの画面が見つからなかった。「試練アイテム所持数」の画面を撮って選んでね'
+      :miss?`読めなかった数が${miss}個ある（赤枠）。入力してから登録して`:'所持アイテムを読み取った。数を確認して登録');
+  }
+  else if(items&&!found.length)msg('所持アイテムを読み取った。数を確認して登録');
   else msg(found.length?`${found.length}人読み取った。名前を確認して登録`+(failed?'（文字認識を読み込めないので名前は手入力）':''):'選手が見つからなかった');
   $('sGo').disabled=!found.length&&!items;
 }
-document.querySelectorAll('.shot').forEach(b=>b.onclick=()=>$('sFile').click());
+document.querySelectorAll('.shot').forEach(b=>b.onclick=()=>{$('sFile').dataset.mode=b.classList.contains('ishot')?'items':'';$('sFile').click();});
 $('sFile').onchange=async e=>{
   const files=[...e.target.files];e.target.value='';
-  if(files.length)try{await readShots(files);}catch(err){$('sMsg').textContent='読み取り失敗：'+err.message;}
+  if(files.length)try{await readShots(files,e.target.dataset.mode);}catch(err){$('sMsg').textContent='読み取り失敗：'+err.message;}
 };
 $('sCancel').onclick=()=>$('ov3').classList.remove('show');
 const clean=v=>v.replace(/[\s,、，\/／]/g,'');
 // ひらがなとカタカナが混ざった名前は誤読の疑い
 const odd=n=>/[ぁ-ゖ]/.test(n)&&/[ァ-ヺ]/.test(n);
 $('sGo').onclick=async()=>{
+  if(items){
+    const blank=ALL.flatMap(t=>items[t]).filter(i=>i.value==='');
+    if(blank.length){blank.forEach(i=>i.style.borderColor='#ef4444');await ask(`読めなかった所持数が${blank.length}個あります。赤枠に入力してください`);blank[0].scrollIntoView({block:'center'});return;}
+  }
   const use=found.filter(p=>p.use.checked);
   found.forEach(p=>p.input.style.borderColor='');
   const empty=use.filter(p=>!clean(p.input.value));
