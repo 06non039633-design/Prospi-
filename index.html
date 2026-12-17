@@ -50,6 +50,9 @@ small{color:var(--sub)}
 <main>
 <section id="tab-p">
   <div class="seg"><button id="fAct">育成中</button><button id="fDone">完了</button></div>
+  <div class="row">並び順 <select id="sort" style="flex:1">
+    <option value="">登録順</option><option value="lv">選手レベルが高い順</option><option value="team">球団順</option><option value="ab">特能が育っている順</option>
+  </select></div>
   <div id="list"></div>
   <div class="row" id="pBtns">
     <button class="main" id="add" style="flex:1">＋ 選手を追加</button>
@@ -83,6 +86,7 @@ small{color:var(--sub)}
 
 <div class="ov" id="ov"><div class="sheet">
   <div class="row"><input id="eName" placeholder="選手名" style="flex:1;min-width:0"><span id="eTeam"></span></div>
+  <div class="row">選手Lv <input type="number" id="eLv" min="1"></div>
   <div id="eAb"></div>
   <div class="row">
     <button id="eCancel" style="flex:1">キャンセル</button>
@@ -180,9 +184,15 @@ function renderList(){
   const done=view==='done';
   $('fAct').className=done?'':'on'; $('fDone').className=done?'on':'';
   $('pBtns').hidden=done;
+  const lv=p=>p.lv||0, sum=p=>p.ab.reduce((a,x)=>a+x.lv,0);
+  const team=p=>{const k=TEAMS.findIndex(t=>t[0]===p.team);return k<0?99:k;};
+  const cmp={lv:(a,b)=>lv(b)-lv(a),team:(a,b)=>team(a)-team(b)||lv(b)-lv(a),ab:(a,b)=>sum(b)-sum(a)||lv(b)-lv(a)}[st.sort];
+  $('sort').value=st.sort||'';
   const shown=st.players.map((p,i)=>[p,i]).filter(([p])=>!!p.done===done);
+  if(cmp)shown.sort(([a],[b])=>cmp(a,b));
   $('list').replaceChildren(...(shown.length?shown.map(([p,i])=>el('div',{className:'card'},
-    el('div',{className:'name'},p.name||'（名前なし）',teamChip(p.team)),
+    el('div',{className:'name'},p.name||'（名前なし）',
+      p.lv?el('span',{textContent:'Lv.'+p.lv,style:'color:var(--acc);font-size:15px;margin-left:8px'}):'',teamChip(p.team)),
     el('div',{},...p.ab.map(a=>el('span',{className:'chip '+a.t,textContent:`${a.t} Lv${a.lv}→${a.goal}`}))),
     el('div',{className:'row'},
       el('button',{textContent:'編集',onclick:()=>openEdit(i)}),
@@ -197,6 +207,7 @@ function openEdit(i){
   const p=i<0?{name:'',done:false,ab:[0,1,2].map(()=>({t:'技',lv:0,goal:5}))}:st.players[i];
   draft=JSON.parse(JSON.stringify(p));
   $('eName').value=draft.name;
+  $('eLv').value=draft.lv||'';
   $('eTeam').replaceChildren(teamSel(draft.team,v=>draft.team=v));
   $('eAb').replaceChildren(...draft.ab.map((a,j)=>el('div',{className:'row'},
     el('span',{textContent:['①超','②','③'][j],style:'width:36px'}),
@@ -205,11 +216,13 @@ function openEdit(i){
 }
 $('eSave').onclick=()=>{
   draft.name=$('eName').value.trim();
+  draft.lv=Math.floor(+$('eLv').value)||0;
   if(editing<0)st.players.push(draft);else st.players[editing]=draft;
   $('ov').classList.remove('show'); renderList(); calc();
 };
 $('eCancel').onclick=()=>$('ov').classList.remove('show');
 $('add').onclick=()=>openEdit(-1);
+$('sort').onchange=e=>{st.sort=e.target.value;save();renderList();};
 $('fAct').onclick=()=>{view='act';renderList();};
 $('fDone').onclick=()=>{view='done';renderList();};
 
@@ -232,7 +245,7 @@ function importText(text,over){
     if(!name||ms.length!==3||ms.some(m=>!m)){bad.push(raw.trim());continue;}
     const p={name,done:false,ab:ms.map(m=>({t:m[1],lv:+m[2],goal:Math.max(+m[2],+m[3])}))};
     const i=over?st.players.findIndex(x=>x.name===name):-1;
-    if(i>=0){p.done=st.players[i].done;p.team=st.players[i].team;st.players[i]=p;upd++;}
+    if(i>=0){p.done=st.players[i].done;p.team=st.players[i].team;p.lv=st.players[i].lv;st.players[i]=p;upd++;}
     else{st.players.push(p);add++;}
   }
   return {add,upd,own,bad};
@@ -340,8 +353,15 @@ async function ocr(c){
 // 所持アイテム画面の数字を読む（15マス全部読めたら所持数画面と判定）
 const DT=[['003998200297489209600294293000464930004999300049993000494930004949300048093000760980039402799940',0.731],['000000470000049900499999333338990000049900000499000004990000049900000499000004990000049900000398',0.407],['006998200794489249300294490000980000009600000392000079400027940002892000279000004960000069999996',0.731],['007997202972299299200294000000960000029300026940000049920000009800000079940000989920029426999941',0.692],['000079400002994000092840004706400080064004500640290006407900067099447996244449940000069000000690',0.731],['049999960496444304700000094000002940000049976961242002780000004900000009440000494920007824966881',0.692],['002799400094049407600023093000002930000049866863494000767930004949300049093000490760007600786861',0.731],['999999994444499900000494000007900000292000019800000490000008400000290000004900000046000000960000',0.692],['006998200792069309400076093000460940029400966890079206932930007879300049793000492960029803899981',0.731],['002794000994479299200276960000399400002999000049497202990366644900000049000000467940029404899840',0.630]];
 function readNum(px,H,cx,cy){
-  const x0=cx-70,y0=cy-28,W=140,h=56;
-  const on=(x,y)=>{const i=((y0+y)*1170+x0+x)*4;return Math.min(px[i],px[i+1],px[i+2])>220?1:0;};
+  return readDigits((i)=>Math.min(px[i],px[i+1],px[i+2])>220,cx-70,cy-28,140,56,220);
+}
+// カード下のオレンジ色の選手レベル
+const readCardLv=(px,top)=>{
+  const v=readDigits(i=>px[i]>170&&px[i+1]>100&&px[i+2]<110,190,top+174,90,54,300);
+  return v>=1&&v<=150?v:null;
+};
+function readDigits(hit,x0,y0,W,h,limit){
+  const on=(x,y)=>hit(((y0+y)*1170+x0+x)*4)?1:0;
   const col=x=>{for(let y=0;y<h;y++)if(on(x,y))return true;return false;};
   let text='';
   for(let x=0;x<W;x++){
@@ -361,7 +381,7 @@ function readNum(px,H,cx,cy){
       let best=1e9,d=-1;
       DT.forEach(([s,r],k)=>{const sc=v.reduce((a,c,i)=>a+Math.abs(c-s[i]),0)+Math.abs(r-w/hh)*300;
         if(sc<best){best=sc;d=k;}});
-      if(best>220)return null;
+      if(best>limit)return null;
       text+=d;
     }
     x=e;
@@ -398,7 +418,7 @@ async function readShots(files){
       if([1,2].some(k=>Math.abs(r[k].y-r[k-1].y-70)>8))continue;
       i+=2;
       const ab=r.map(a=>({t:a.t,...readLv(px,a.y)})),top=r[0].y;
-      const card={ab,ns:sig(c,99,top+133,203,46),ls:sig(c,120,top+182,150,42,true),hidden:top+179>H*.76,img:nameImg(c,top+133)};
+      const card={ab,lv:top+220>H*.76?null:readCardLv(px,top),ns:sig(c,99,top+133,203,46),ls:sig(c,120,top+182,150,42,true),hidden:top+179>H*.76,img:nameImg(c,top+133)};
       // 重複スクロール分は飛ばす
       const key=x=>x.ab.map(a=>a.t+a.lv).join();
       if(!found.some(o=>key(o)===key(card)&&diff(o.ns,card.ns)<.15&&diff(o.ls,card.ls)<.08))found.push(card);
@@ -421,9 +441,10 @@ async function readShots(files){
     const old=st.players.find(x=>x.name===p.name);
     p.known=(old&&old.team)||'';
     p.team=teamSel(p.known);
+    p.lvIn=el('input',{type:'number',min:1,value:p.lv||'',placeholder:'Lv',style:'width:70px'});
     return el('div',{style:'border-bottom:1px solid var(--line);padding:8px 0'},
       el('div',{className:'row'},p.use,p.img,el('div',{style:'flex:1'},p.input)),
-      el('div',{},p.team,' ',...p.ab.map(a=>el('span',{className:'chip '+a.t,textContent:`${a.t} Lv${a.lv}`+(a.score>150?' ？':'')}))));
+      el('div',{},'選手Lv ',p.lvIn,' ',p.team,' ',...p.ab.map(a=>el('span',{className:'chip '+a.t,textContent:`${a.t} Lv${a.lv}`+(a.score>150?' ？':'')}))));
   }));
   if(items){
     const inputs={};
@@ -478,6 +499,7 @@ $('sGo').onclick=async()=>{
     const n=clean(p.input.value);seen[n]=(seen[n]||0)+1;
     const q=st.players.find(x=>x.name===n+(seen[n]>1?seen[n]:''));
     if(q&&p.team.value)q.team=p.team.value;
+    if(q&&+p.lvIn.value)q.lv=Math.floor(+p.lvIn.value);
   }
   if(items)for(const t of ALL)st.own[t]=items[t].map(i=>Math.max(0,Math.floor(+i.value)||0));
   $('ov3').classList.remove('show');renderOwn();renderList();calc();
