@@ -134,7 +134,7 @@ nav button.on{background:linear-gradient(#fff6c8,#ffc928);color:#2a1600;text-sha
     <div class="row"><label><input type="checkbox" id="half"> スタミナ半分期間</label></div>
   </div>
   <div class="card"><table id="res"></table></div>
-  <div class="card"><small>「育成中」の選手だけ計算。エナジー1個＝スタミナ20＝1試合。</small></div>
+  <div class="card"><small>上から「不足数」「必要数」「不足分を集める試合数」。「育成中」の選手だけ計算。エナジー1個＝スタミナ20＝1試合。</small></div>
   <div class="card">
     <b>バックアップ</b><br><small>機種変更やデータ消えに備えて、たまに書き出してメモAppなどに保存しておく</small>
     <div class="row"><button id="bOut" style="flex:1">書き出す</button><button id="bIn" style="flex:1">貼り付けて復元</button></div>
@@ -285,7 +285,9 @@ function calc(){
   const rows=ALL.map(t=>el('tr',{},el('th',{},chip(t)),...n[t].map((v,i)=>{
     const s=Math.max(0,v-st.own[t][i]);
     items+=s; games+=Math.ceil(s/st.per);
-    return el('td',{},el('b',{textContent:s.toLocaleString()}),el('br'),el('small',{textContent:'必要'+v}));
+    const gm=Math.ceil(s/st.per);
+    return el('td',{},el('b',{textContent:s.toLocaleString()}),el('br'),el('small',{textContent:'必要'+v}),
+      el('div',{textContent:gm?gm+'試合':'－',style:`font-size:12px;font-weight:bold;margin-top:2px;color:${gm?'var(--acc)':'var(--sub)'}`}));
   })));
   $('res').replaceChildren(head(),...rows);
   $('sItems').textContent=items.toLocaleString();
