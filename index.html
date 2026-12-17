@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>特能計算機</title>
+<style>
+:root{--bg:#111827;--card:#1f2937;--line:#374151;--tx:#f3f4f6;--sub:#9ca3af;--acc:#f59e0b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,sans-serif;padding-bottom:90px}
+header{position:sticky;top:0;background:#0b1220;padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top));border-bottom:1px solid var(--line);z-index:5}
+.big{display:flex;gap:8px;text-align:center;max-width:600px;margin:auto}
+.big div{flex:1;background:var(--card);border-radius:10px;padding:6px}
+.big b{display:block;font-size:20px;color:var(--acc)}
+.big span{font-size:12px;color:var(--sub)}
+main{padding:12px 16px;max-width:600px;margin:auto}
+.card{background:var(--card);border-radius:12px;padding:12px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:6px;margin:6px 0;flex-wrap:wrap}
+.name{font-size:18px;font-weight:bold;flex:1}
+.chip{display:inline-block;padding:3px 8px;border-radius:6px;font-size:14px;margin:2px;font-weight:bold;color:#fff}
+.剛{background:#dc2626}.俊{background:#2563eb}.技{background:#16a34a}.心{background:#db2777}.印{background:#ca8a04}
+button{font-size:15px;border:0;border-radius:8px;padding:8px 12px;background:var(--line);color:var(--tx)}
+button.main{background:var(--acc);color:#111;font-weight:bold;width:100%;padding:12px}
+button.red{background:#7f1d1d}
+input,select,textarea{font-size:16px;background:#0b1220;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px}
+input[type=number]{width:70px}
+textarea{width:100%;height:220px}
+.seg{display:flex;background:var(--card);border-radius:10px;padding:3px;margin-bottom:10px}
+.seg button{flex:1;background:none}
+.seg button.on{background:var(--line);font-weight:bold}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0b1220;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border-radius:0;padding:16px 0;color:var(--sub)}
+nav button.on{color:var(--acc);font-weight:bold}
+table{width:100%;border-collapse:collapse}
+td,th{padding:6px;text-align:center;border-bottom:1px solid var(--line)}
+small{color:var(--sub)}
+.ov{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;z-index:10}
+.ov.show{display:flex}
+.sheet{background:var(--card);width:100%;max-width:600px;margin:auto auto 0;border-radius:16px 16px 0 0;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.empty{text-align:center;color:var(--sub);padding:30px}
+</style>
+</head>
+<body>
+<header><div class="big">
+  <div><b id="sItems">0</b><span>不足アイテム</span></div>
+  <div><b id="sGames">0</b><span>必要試合</span></div>
+  <div><b id="sEnergy">0</b><span>エナジー</span></div>
+</div></header>
+
+<main>
+<section id="tab-p">
+  <div class="seg"><button id="fAct">育成中</button><button id="fDone">完了</button></div>
+  <div id="list"></div>
+  <div class="row" id="pBtns">
+    <button class="main" id="add" style="flex:1">＋ 選手を追加</button>
+    <button class="imp" style="flex:1;padding:12px">まとめて読み込み</button>
+    <button class="shot" style="width:100%;padding:12px">スクショから読み込み</button>
+  </div>
+</section>
+
+<section id="tab-o" hidden>
+  <div class="card"><table id="own"></table></div>
+  <button class="imp main">まとめて読み込み</button>
+  <button class="shot" style="width:100%;padding:12px;margin-top:8px">スクショから読み込み</button>
+</section>
+
+<section id="tab-r" hidden>
+  <div class="card">
+    <div class="row">1試合の獲得数 <input type="number" id="per" min="1"></div>
+    <div class="row"><label><input type="checkbox" id="half"> スタミナ半分期間</label></div>
+  </div>
+  <div class="card"><table id="res"></table></div>
+  <div class="card"><small>「育成中」の選手だけ計算。エナジー1個＝スタミナ20＝1試合。</small></div>
+  <button class="red" id="reset">全データをリセット</button>
+</section>
+</main>
+
+<nav>
+  <button data-t="p" class="on">選手</button>
+  <button data-t="o">所持アイテム</button>
+  <button data-t="r">不足・設定</button>
+</nav>
+
+<div class="ov" id="ov"><div class="sheet">
+  <div class="row"><input id="eName" placeholder="選手名" style="flex:1"></div>
+  <div id="eAb"></div>
+  <div class="row">
+    <button id="eCancel" style="flex:1">キャンセル</button>
+    <button class="main" id="eSave" style="flex:2;width:auto">保存</button>
+  </div>
+</div></div>
+
+<div class="ov" id="ov2"><div class="sheet">
+  <b>まとめて読み込み</b><br>
+  <small>選手：名前,種類 今Lv-目標Lv ×3<br>所持：種類,証,指南,極意書（印は 閃,開,真）</small>
+  <textarea id="iText" placeholder="平良,技0-5,俊0-5,俊0-5&#10;技,38,49,37&#10;印,44,89,53"></textarea>
+  <div class="row"><label><input type="checkbox" id="iOver" checked> 同じ名前の選手は上書き</label></div>
+  <div class="row">
+    <button id="iCancel" style="flex:1">キャンセル</button>
+    <button class="main" id="iGo" style="flex:2;width:auto">読み込む</button>
+  </div>
+</div></div>
+
+<div class="ov" id="ov3"><div class="sheet" style="max-height:90vh;overflow:auto">
+  <b>スクショから読み込み</b><br><small id="sMsg"></small>
+  <div id="sList"></div>
+  <div class="row" id="sGoalRow">目標Lv（全員まとめて） <select id="sGoal"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option></select></div>
+  <div class="row">
+    <button id="sCancel" style="flex:1">キャンセル</button>
+    <button class="main" id="sGo" style="flex:2;width:auto">登録する</button>
+  </div>
+</div></div>
+<div class="ov" id="ov4" style="z-index:20;align-items:center;justify-content:center">
+  <div class="card" style="width:85%;max-width:420px;max-height:80vh;overflow:auto;margin:0">
+    <div id="dMsg" style="white-space:pre-wrap;margin-bottom:12px"></div>
+    <div class="row"><button id="dNo" style="flex:1">戻る</button><button class="main" id="dYes" style="flex:1;width:auto">OK</button></div>
+  </div>
+</div>
+<input type="file" id="sFile" accept="image/*" multiple hidden>
+
+<script>
+const T=['剛','俊','技','心'], ALL=[...T,'印'], LV=[0,1,2,3,4,5], KEY='prospi-app-v1';
+const H=['','証/閃','指南/開','極意/真'];
+// 各レベルに上げるのに必要な数: [証,指南,極意書,閃,開,真]
+const C=[[8,0,0,2,0,0],[8,8,0,2,2,0],[12,12,0,3,3,0],[0,16,16,0,4,4],[0,20,20,0,5,5]];
+
+const blank=()=>({per:4,half:false,players:[],own:Object.fromEntries(ALL.map(t=>[t,[0,0,0]]))});
+let st=blank();
+try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.players)st=v;}catch(e){}
+let view='act', editing=-1, draft=null;
+
+const $=id=>document.getElementById(id);
+const el=(tag,p={},...k)=>{const e=Object.assign(document.createElement(tag),p);e.append(...k);return e;};
+const head=()=>el('tr',{},...H.map(t=>el('th',{textContent:t})));
+const chip=t=>el('span',{className:'chip '+t,textContent:t});
+const sel=(list,v,f)=>{
+  const s=el('select',{onchange:e=>f(e.target.value)},...list.map(x=>el('option',{value:x,textContent:x})));
+  s.value=v;return s;};
+// Render内ではalert/confirmが出ないことがあるので画面内に表示
+const ask=(msg,yesNo)=>new Promise(ok=>{
+  $('dMsg').textContent=msg;$('dNo').hidden=!yesNo;$('ov4').classList.add('show');
+  const end=v=>{$('ov4').classList.remove('show');ok(v);};
+  $('dYes').onclick=()=>end(true);$('dNo').onclick=()=>end(false);
+});
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}};
+
+function calc(){
+  const n=Object.fromEntries(ALL.map(t=>[t,[0,0,0]]));
+  for(const p of st.players){
+    if(p.done)continue;
+    for(const a of p.ab)for(let l=a.lv;l<a.goal;l++)for(let i=0;i<3;i++){
+      n[a.t][i]+=C[l][i]; n['印'][i]+=C[l][i+3];
+    }
+  }
+  let items=0,games=0;
+  const rows=ALL.map(t=>el('tr',{},el('th',{},chip(t)),...n[t].map((v,i)=>{
+    const s=Math.max(0,v-st.own[t][i]);
+    items+=s; games+=Math.ceil(s/st.per);
+    return el('td',{},el('b',{textContent:s.toLocaleString()}),el('br'),el('small',{textContent:'必要'+v}));
+  })));
+  $('res').replaceChildren(head(),...rows);
+  $('sItems').textContent=items.toLocaleString();
+  $('sGames').textContent=games.toLocaleString();
+  $('sEnergy').textContent=Math.ceil(games*(st.half?0.5:1)).toLocaleString();
+  save();
+}
+
+function renderList(){
+  const done=view==='done';
+  $('fAct').className=done?'':'on'; $('fDone').className=done?'on':'';
+  $('pBtns').hidden=done;
+  const shown=st.players.map((p,i)=>[p,i]).filter(([p])=>!!p.done===done);
+  $('list').replaceChildren(...(shown.length?shown.map(([p,i])=>el('div',{className:'card'},
+    el('div',{className:'name',textContent:p.name||'（名前なし）'}),
+    el('div',{},...p.ab.map(a=>el('span',{className:'chip '+a.t,textContent:`${a.t} Lv${a.lv}→${a.goal}`}))),
+    el('div',{className:'row'},
+      el('button',{textContent:'編集',onclick:()=>openEdit(i)}),
+      el('button',{textContent:done?'育成中に戻す':'育成完了',onclick:()=>{p.done=!done;renderList();calc();}}),
+      el('button',{className:'red',textContent:'削除',onclick:async()=>{
+        if(await ask((p.name||'この選手')+'を削除する？',true)){st.players.splice(i,1);renderList();calc();}}}))
+  )):[el('div',{className:'empty',textContent:done?'完了した選手はいません':'「＋ 選手を追加」から登録'})]));
+}
+
+function openEdit(i){
+  editing=i;
+  const p=i<0?{name:'',done:false,ab:[0,1,2].map(()=>({t:'技',lv:0,goal:5}))}:st.players[i];
+  draft=JSON.parse(JSON.stringify(p));
+  $('eName').value=draft.name;
+  $('eAb').replaceChildren(...draft.ab.map((a,j)=>el('div',{className:'row'},
+    el('span',{textContent:['①超','②','③'][j],style:'width:36px'}),
+    sel(T,a.t,v=>a.t=v),' Lv',sel(LV,a.lv,v=>a.lv=+v),' → ',sel(LV,a.goal,v=>a.goal=+v))));
+  $('ov').classList.add('show');
+}
+$('eSave').onclick=()=>{
+  draft.name=$('eName').value.trim();
+  if(editing<0)st.players.push(draft);else st.players[editing]=draft;
+  $('ov').classList.remove('show'); renderList(); calc();
+};
+$('eCancel').onclick=()=>$('ov').classList.remove('show');
+$('add').onclick=()=>openEdit(-1);
+$('fAct').onclick=()=>{view='act';renderList();};
+$('fDone').onclick=()=>{view='done';renderList();};
+
+// まとめて読み込み（選手と所持アイテムの両方）
+function importText(text,over){
+  let add=0,upd=0,own=0; const bad=[];
+  for(const raw of text.split(/\r?\n/)){
+    const line=raw
+      .replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0))
+      .replace(/(\d)\s*[－ー〜~→―-]\s*(\d)/g,'$1-$2')
+      .replace(/[，、／\/]/g,',').replace(/\s/g,'');
+    if(!line)continue;
+    const [name,...rest]=line.split(',').filter(s=>s!=='');
+    // 所持アイテムの行：種類,数,数,数
+    if(ALL.includes(name)&&rest.length===3&&rest.every(s=>/^\d+$/.test(s))){
+      st.own[name]=rest.map(Number); own++; continue;
+    }
+    // 選手の行：名前,種類Lv-Lv ×3
+    const ms=rest.map(s=>s.match(/^(剛|俊|技|心)([0-5])-([0-5])$/));
+    if(!name||ms.length!==3||ms.some(m=>!m)){bad.push(raw.trim());continue;}
+    const p={name,done:false,ab:ms.map(m=>({t:m[1],lv:+m[2],goal:Math.max(+m[2],+m[3])}))};
+    const i=over?st.players.findIndex(x=>x.name===name):-1;
+    if(i>=0){p.done=st.players[i].done;st.players[i]=p;upd++;}
+    else{st.players.push(p);add++;}
+  }
+  return {add,upd,own,bad};
+}
+document.querySelectorAll('.imp').forEach(b=>b.onclick=()=>{
+  $('iText').value='';$('ov2').classList.add('show');});
+$('iCancel').onclick=()=>$('ov2').classList.remove('show');
+$('iGo').onclick=()=>{
+  const r=importText($('iText').value,$('iOver').checked);
+  let msg=`選手：追加 ${r.add}人 / 上書き ${r.upd}人\n所持アイテム：${r.own}種類を更新`;
+  if(r.bad.length)msg+=`\n\n読めなかった行：\n`+r.bad.join('\n');
+  ask(msg);
+  $('ov2').classList.remove('show'); renderOwn(); renderList(); calc();
+};
+
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.className=x===b?'on':'');
+  ['p','o','r'].forEach(t=>$('tab-'+t).hidden=t!==b.dataset.t);
+});
+
+function renderOwn(){
+  $('own').replaceChildren(head(),...ALL.map(t=>el('tr',{},el('th',{},chip(t)),
+    ...st.own[t].map((v,i)=>el('td',{},el('input',{type:'number',min:0,value:v,
+      oninput:e=>{st.own[t][i]=Math.max(0,Math.floor(+e.target.value)||0);calc();}}))))));
+}
+$('per').value=st.per; $('half').checked=st.half;
+$('per').oninput=e=>{st.per=Math.max(1,Math.floor(+e.target.value)||1);calc();};
+$('half').onchange=e=>{st.half=e.target.checked;calc();};
+$('reset').onclick=async()=>{if(await ask('選手も所持数も全部消す？',true)){st=blank();renderOwn();renderList();calc();}};
+
+// ===== スクショ読み取り =====
+const NKEY='prospi-names-v1';
+const TPL=['000000000000000000000000000000000000000000000000000144444000014444400000000000000000000000200000000000000000000000000000','000000000000002200000001870000006997000000007700000000770000000077000000007700000000770000200076000000000000000000000000','000000000000034300000059896000009405910000410491000000287000000388200000396100000187222000229999900000000000000000000000','000000000000157510000077487000007204900000002770000000795000000005920001720392000087478100202676200000000000000000000000','000000000000001210000001894000000479400000182940000056094000029209500002999992000022296100200009400000000000000000000000','000000000000244440000069998000007400000000764410000088787000002103920001210392000296278100203897200000000000000000000000'];
+let names=[]; try{names=JSON.parse(localStorage.getItem(NKEY))||[];}catch(e){}
+const loadImg=f=>new Promise((ok,ng)=>{const i=new Image(),u=URL.createObjectURL(f);
+  i.onload=()=>{URL.revokeObjectURL(u);ok(i);};i.onerror=ng;i.src=u;});
+// バッジの色相から種類を判定しつつ、能力の行を探す
+function findRows(px,H){
+  const rows=[];let s=-1,hs=[];
+  for(let y=Math.floor(H*.13);y<H*.85;y++){
+    let n=0;
+    for(let x=316;x<377;x+=2){
+      const i=(y*1170+x)*4,r=px[i],g=px[i+1],b=px[i+2],mx=Math.max(r,g,b),d=mx-Math.min(r,g,b);
+      if(mx<90||d<mx*.3)continue;
+      let h=mx===r?(g-b)/d:mx===g?2+(b-r)/d:4+(r-g)/d; h=(h*60+360)%360;
+      n++;hs.push(h);
+    }
+    if(n>=2){if(s<0)s=y;}
+    else{
+      if(s>=0&&y-s>=52&&y-s<=66){
+        hs.sort((a,b)=>a-b);const h=hs[hs.length>>1];
+        const t=h<40||h>345?'剛':h<160?'技':h<260?'俊':'心';
+        rows.push({y:s,t});
+      }
+      s=-1;hs=[];
+    }
+  }
+  return rows;
+}
+const bright=(px,x,y)=>{const i=(y*1170+x)*4;return(px[i]+px[i+1]+px[i+2])/3;};
+function readLv(px,top){
+  let best=1e9,lv=0;
+  for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
+    const v=[];
+    for(let gy=0;gy<12;gy++)for(let gx=0;gx<10;gx++){
+      let n=0;for(let y=0;y<4;y++)for(let x=0;x<4;x++)if(bright(px,744+gx*4+x+dx,top+4+gy*4+y+dy)>165)n++;
+      v.push(n*9/16);
+    }
+    TPL.forEach((t,k)=>{const d=v.reduce((a,c,i)=>a+Math.abs(c-t[i]),0);if(d<best){best=d;lv=k;}});
+  }
+  return {lv,score:best};
+}
+// 画像の特徴量（同じ名前・同じカードの判定用）
+function sig(src,x,y,w,h,orange){
+  const c=el('canvas',{width:48,height:12}),g=c.getContext('2d');
+  g.drawImage(src,x,y,w,h,0,0,48,12);
+  const d=g.getImageData(0,0,48,12).data,v=[];
+  for(let i=0;i<d.length;i+=4)v.push((orange?d[i]>170&&d[i+2]<110:(d[i]+d[i+1]+d[i+2])/3>170)?1:0);
+  return v.join('');
+}
+const diff=(a,b)=>{let n=0,u=0;for(let i=0;i<a.length;i++){if(a[i]!==b[i])n++;if(a[i]==='1'||b[i]==='1')u++;}return n/(u||1);};
+function nameImg(src,y){
+  const c=el('canvas',{width:609,height:138}),g=c.getContext('2d');
+  g.drawImage(src,99,y,203,46,0,0,609,138);return c;
+}
+// OCR用：白文字を黒、他を白にして余白をつける
+function forOcr(src){
+  const c=el('canvas',{width:649,height:178}),g=c.getContext('2d');
+  g.fillStyle='#fff';g.fillRect(0,0,649,178);
+  const w=el('canvas',{width:609,height:138}),wg=w.getContext('2d');wg.drawImage(src,0,0);
+  const d=wg.getImageData(0,0,609,138),p=d.data;
+  for(let i=0;i<p.length;i+=4){const v=Math.min(p[i],p[i+1],p[i+2])>150?0:255;p[i]=p[i+1]=p[i+2]=v;}
+  wg.putImageData(d,0,0);g.drawImage(w,20,20);return c;
+}
+let worker=null;
+async function ocr(c){
+  if(!worker){
+    if(!window.Tesseract)await new Promise((ok,ng)=>document.head.append(el('script',{
+      src:'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js',onload:ok,onerror:ng})));
+    worker=await Tesseract.createWorker('jpn');
+    await worker.setParameters({tessedit_pageseg_mode:'7'});
+  }
+  return (await worker.recognize(forOcr(c))).data.text.replace(/[^ぁ-ヿ一-鿿々﨑A-Za-z]/g,'').replace(/^ー+/,'');
+}
+// 所持アイテム画面の数字を読む（15マス全部読めたら所持数画面と判定）
+const DT=[['003998200297489209600294293000464930004999300049993000494930004949300048093000760980039402799940',0.731],['000000470000049900499999333338990000049900000499000004990000049900000499000004990000049900000398',0.407],['006998200794489249300294490000980000009600000392000079400027940002892000279000004960000069999996',0.731],['007997202972299299200294000000960000029300026940000049920000009800000079940000989920029426999941',0.692],['000079400002994000092840004706400080064004500640290006407900067099447996244449940000069000000690',0.731],['049999960496444304700000094000002940000049976961242002780000004900000009440000494920007824966881',0.692],['002799400094049407600023093000002930000049866863494000767930004949300049093000490760007600786861',0.731],['999999994444499900000494000007900000292000019800000490000008400000290000004900000046000000960000',0.692],['006998200792069309400076093000460940029400966890079206932930007879300049793000492960029803899981',0.731],['002794000994479299200276960000399400002999000049497202990366644900000049000000467940029404899840',0.630]];
+function readNum(px,H,cx,cy){
+  const x0=cx-70,y0=cy-28,W=140,h=56;
+  const on=(x,y)=>{const i=((y0+y)*1170+x0+x)*4;return Math.min(px[i],px[i+1],px[i+2])>220?1:0;};
+  const col=x=>{for(let y=0;y<h;y++)if(on(x,y))return true;return false;};
+  let text='';
+  for(let x=0;x<W;x++){
+    if(!col(x))continue;
+    let e=x;while(e<W&&col(e))e++;
+    let t=h,b=0;
+    for(let y=0;y<h;y++)for(let i=x;i<e;i++)if(on(i,y)){t=Math.min(t,y);b=Math.max(b,y+1);}
+    const parts=b-t>24?Math.max(1,Math.round((e-x)/((b-t)*.68))):0;
+    for(let p=0;p<parts;p++){
+      const x1=x+Math.floor(p*(e-x)/parts),w=x+Math.floor((p+1)*(e-x)/parts)-x1,hh=b-t,v=[];
+      for(let gy=0;gy<12;gy++)for(let gx=0;gx<8;gx++){
+        const ax=x1+Math.floor(gx*w/8),bx=Math.max(x1+Math.floor((gx+1)*w/8),ax+1);
+        const ay=t+Math.floor(gy*hh/12),by=Math.max(t+Math.floor((gy+1)*hh/12),ay+1);
+        let n=0;for(let j=ay;j<by;j++)for(let i=ax;i<bx;i++)n+=on(i,j);
+        v.push(n*9/((bx-ax)*(by-ay)));
+      }
+      let best=1e9,d=-1;
+      DT.forEach(([s,r],k)=>{const sc=v.reduce((a,c,i)=>a+Math.abs(c-s[i]),0)+Math.abs(r-w/hh)*300;
+        if(sc<best){best=sc;d=k;}});
+      if(best>220)return null;
+      text+=d;
+    }
+    x=e;
+  }
+  return text&&text.length<5?+text:null;
+}
+function readItems(px,H){
+  const mid=Math.round(H/2);
+  // 縦位置の多少のずれを吸収する
+  for(let k=0;k<=60;k++)for(const off of k?[k,-k]:[0]){
+    if(readNum(px,H,162,mid-486+off)===null)continue;
+    const grid=[-486,-226,33].map(dy=>[162,374,586,798,1010].map(cx=>readNum(px,H,cx,mid+dy+off)));
+    if(grid.every(r=>r.every(v=>v!==null)))return grid;
+  }
+  return null;
+}
+let items=null;
+let found=[];
+async function readShots(files){
+  found=[];items=null;
+  const msg=t=>{$('sMsg').textContent=t;};
+  $('sList').replaceChildren();$('ov3').classList.add('show');$('sGo').disabled=true;
+  for(let f=0;f<files.length;f++){
+    msg(`画像 ${f+1}/${files.length} を解析中…`);
+    const img=await loadImg(files[f]),H=Math.round(img.height*1170/img.width);
+    const c=el('canvas',{width:1170,height:H}),g=c.getContext('2d',{willReadFrequently:true});
+    g.drawImage(img,0,0,1170,H);
+    const px=g.getImageData(0,0,1170,H).data;
+    const grid=readItems(px,H);
+    if(grid){items=grid;continue;}
+    const rows=findRows(px,H);
+    for(let i=0;i+2<rows.length;i++){
+      const r=rows.slice(i,i+3);
+      if([1,2].some(k=>Math.abs(r[k].y-r[k-1].y-70)>8))continue;
+      i+=2;
+      const ab=r.map(a=>({t:a.t,...readLv(px,a.y)})),top=r[0].y;
+      const card={ab,ns:sig(c,99,top+133,203,46),ls:sig(c,120,top+182,150,42,true),hidden:top+179>H*.76,img:nameImg(c,top+133)};
+      // 重複スクロール分は飛ばす
+      const key=x=>x.ab.map(a=>a.t+a.lv).join();
+      if(!found.some(o=>key(o)===key(card)&&diff(o.ns,card.ns)<.15&&diff(o.ls,card.ls)<.08))found.push(card);
+    }
+  }
+  let failed=false;
+  for(let i=0;i<found.length;i++){
+    const p=found[i];
+    if(p.hidden){p.name='';continue;} // 名前がボタンに隠れている
+    const hit=names.map(n=>[diff(n.s,p.ns),n.n]).sort((a,b)=>a[0]-b[0])[0];
+    if(hit&&hit[0]<.15){p.name=hit[1];continue;}
+    msg(`名前を読み取り中… ${i+1}/${found.length}（初回は時間がかかる）`);
+    try{p.name=failed?'':await ocr(p.img);}catch(e){failed=true;p.name='';}
+  }
+  $('sList').replaceChildren(...found.map(p=>{
+    p.input=el('input',{value:p.name,placeholder:'選手名',style:'width:100%'});
+    p.img.style.cssText='width:45%;border-radius:6px';
+    p.use=el('input',{type:'checkbox',checked:true});
+    return el('div',{style:'border-bottom:1px solid var(--line);padding:8px 0'},
+      el('div',{className:'row'},p.use,p.img,el('div',{style:'flex:1'},p.input)),
+      el('div',{},...p.ab.map(a=>el('span',{className:'chip '+a.t,textContent:`${a.t} Lv${a.lv}`+(a.score>150?' ？':'')}))));
+  }));
+  if(items){
+    const inputs={};
+    const rows=ALL.map(t=>{
+      const c=t==='印'?0:T.indexOf(t)+1;
+      inputs[t]=items.map(r=>el('input',{type:'number',min:0,value:r[c],style:'width:70px'}));
+      return el('tr',{},el('th',{},chip(t)),...inputs[t].map(i=>el('td',{},i)));
+    });
+    items=inputs;
+    $('sList').prepend(el('b',{textContent:'所持アイテム'}),el('table',{},head(),...rows));
+  }
+  $('sGoalRow').hidden=!found.length;
+  if(items&&!found.length)msg('所持アイテムを読み取った。数を確認して登録');
+  else msg(found.length?`${found.length}人読み取った。名前を確認して登録`+(failed?'（文字認識を読み込めないので名前は手入力）':''):'選手が見つからなかった');
+  $('sGo').disabled=!found.length&&!items;
+}
+document.querySelectorAll('.shot').forEach(b=>b.onclick=()=>$('sFile').click());
+$('sFile').onchange=async e=>{
+  const files=[...e.target.files];e.target.value='';
+  if(files.length)try{await readShots(files);}catch(err){$('sMsg').textContent='読み取り失敗：'+err.message;}
+};
+$('sCancel').onclick=()=>$('ov3').classList.remove('show');
+const clean=v=>v.replace(/[\s,、，\/／]/g,'');
+// ひらがなとカタカナが混ざった名前は誤読の疑い
+const odd=n=>/[ぁ-ゖ]/.test(n)&&/[ァ-ヺ]/.test(n);
+$('sGo').onclick=async()=>{
+  const use=found.filter(p=>p.use.checked);
+  found.forEach(p=>p.input.style.borderColor='');
+  const empty=use.filter(p=>!clean(p.input.value));
+  if(empty.length){
+    empty.forEach(p=>p.input.style.borderColor='#ef4444');
+    await ask(`選手名を入力してください（空欄：${empty.length}人）`);
+    empty[0].input.scrollIntoView({block:'center'});return;
+  }
+  const bad=use.filter(p=>odd(clean(p.input.value)));
+  if(bad.length){
+    bad.forEach(p=>p.input.style.borderColor='#f59e0b');
+    if(!await ask('名前がおかしい選手がいます。いいですか？\n\n'+bad.map(p=>clean(p.input.value)).join('\n'),true))return;
+  }
+  const goal=+$('sGoal').value,used={},lines=[];
+  for(const p of use){
+    const n=clean(p.input.value);
+    if(!p.hidden){names=names.filter(x=>diff(x.s,p.ns)>=.15);names.push({s:p.ns,n});}
+    used[n]=(used[n]||0)+1;
+    lines.push([n+(used[n]>1?used[n]:''),...p.ab.map(a=>`${a.t}${a.lv}-${Math.max(a.lv,goal)}`)].join(','));
+  }
+  try{localStorage.setItem(NKEY,JSON.stringify(names));}catch(e){}
+  const r=importText(lines.join('\n'),true);
+  if(items)for(const t of ALL)st.own[t]=items[t].map(i=>Math.max(0,Math.floor(+i.value)||0));
+  $('ov3').classList.remove('show');renderOwn();renderList();calc();
+  ask([use.length?`選手：追加 ${r.add}人 / 上書き ${r.upd}人`:'',items?'所持アイテムを更新した':''].filter(Boolean).join('\n')||'登録するものがなかった');
+};
+
+renderOwn(); renderList(); calc();
+</script>
+</body>
+</html>
